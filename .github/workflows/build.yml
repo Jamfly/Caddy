@@ -1,0 +1,54 @@
+name: Build Custom Caddy
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每月 2 号北京时间 04:30 自动编译 (UTC 1 号 20:30)
+    - cron: '30 20 1 * *'
+
+permissions:
+  contents: write
+
+# 避免定时任务与手动触发的任务同时发布
+concurrency:
+  group: custom-caddy-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      max-parallel: 1
+      matrix:
+        arch: [amd64, arm64]
+
+    steps:
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Install xcaddy
+        run: go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+
+      - name: Build Caddy (${{ matrix.arch }})
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: 0
+        run: |
+          xcaddy build \
+            --with github.com/caddy-dns/cloudflare \
+            --with github.com/caddyserver/replace-response \
+            --output caddy-linux-${{ matrix.arch }}
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: Latest Custom Caddy
+          files: caddy-linux-${{ matrix.arch }}
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          token: ${{ secrets.GITHUB_TOKEN }}

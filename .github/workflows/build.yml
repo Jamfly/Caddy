@@ -52,3 +52,45 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  update-readme:
+    needs: build
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Generate README
+        run: |
+          BUILD_TIME="$(TZ="Asia/Shanghai" date "+%Y-%m-%d %H:%M:%S CST")"
+          cat > README.md <<EOF
+          # Custom Caddy
+
+          - 最近编译时间：${BUILD_TIME}
+          - 触发方式：${{ github.event_name }}
+
+          ## 插件
+
+          - github.com/caddy-dns/cloudflare
+          - github.com/caddyserver/replace-response
+
+          ## 下载
+
+          - [amd64](https://github.com/${{ github.repository }}/releases/latest/download/caddy-linux-amd64)
+          - [arm64](https://github.com/${{ github.repository }}/releases/latest/download/caddy-linux-arm64)
+          EOF
+
+      - name: Commit and push README
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+
+          if ! git diff --cached --quiet; then
+            BUILD_DATE="$(TZ="Asia/Shanghai" date "+%Y-%m-%d")"
+            git commit -m "chore: update build info (${BUILD_DATE})"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
